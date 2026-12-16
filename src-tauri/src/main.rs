@@ -168,6 +168,7 @@ fn main() {
                 api.prevent_close();
                 if let Err(error) = window.hide() {
                     eprintln!("Не удалось скрыть окно Traffik. {error}");
+                    #[cfg(target_os = "macos")]
                     return;
                 }
 

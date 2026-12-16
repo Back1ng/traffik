@@ -1,10 +1,10 @@
 import { dateRange, sum } from "./format.js";
 import { renderChart, renderDistribution } from "./chart.js";
+import { renderApplications } from "./applications.js";
 
 const element = id => document.getElementById(id);
 const settings = element("settings");
 const autostart = element("autostart");
-const tabs = [...document.querySelectorAll('[role="tab"]')];
 const phaseLabels = {
   starting: "Подключение",
   authorizing: "Запрос доступа",
@@ -125,7 +125,11 @@ function render() {
   layout.classList.toggle("no-data", unavailable);
   updateText("period-date", dateRange(period.start, summary.now));
 
-  const key = JSON.stringify([selectedPeriod, period, unavailable, summary.now.slice(0, 13)]);
+  if (!element("applications").hidden) {
+    renderApplications(selectedPeriod, period, unavailable);
+    return;
+  }
+  const key = JSON.stringify([selectedPeriod, period.start, period.bars, period.total, unavailable, summary.now.slice(0, 13)]);
   if (key !== lastChartKey) {
     renderDistribution(period.total, unavailable);
     renderChart(selectedPeriod, period, summary.now, unavailable);
@@ -150,32 +154,43 @@ async function refresh() {
   }
 }
 
-function selectPeriod(tab) {
-  selectedPeriod = tab.id;
-  for (const item of tabs) {
-    item.setAttribute("aria-selected", String(item === tab));
-    item.tabIndex = item === tab ? 0 : -1;
+function bindTabs(selector, onSelect) {
+  const tabs = [...document.querySelectorAll(`${selector} [role="tab"]`)];
+  function select(tab) {
+    for (const item of tabs) {
+      item.setAttribute("aria-selected", String(item === tab));
+      item.tabIndex = item === tab ? 0 : -1;
+    }
+    onSelect(tab);
+    render();
   }
-  element("statistics").setAttribute("aria-labelledby", selectedPeriod);
-  render();
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", event => {
+      const navigation = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      };
+      if (!Object.hasOwn(navigation, event.key)) return;
+      event.preventDefault();
+      const target = tabs[navigation[event.key]];
+      target.focus();
+      select(target);
+    });
+  }
 }
 
-for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => selectPeriod(tab));
-  tab.addEventListener("keydown", event => {
-    const navigation = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    };
-    if (!Object.hasOwn(navigation, event.key)) return;
-    event.preventDefault();
-    const target = tabs[navigation[event.key]];
-    target.focus();
-    selectPeriod(target);
-  });
-}
+bindTabs(".periods", tab => {
+  selectedPeriod = tab.id;
+  element("statistics").setAttribute("aria-labelledby", selectedPeriod);
+});
+
+bindTabs(".views", tab => {
+  element("overview").hidden = tab.id !== "overview-tab";
+  element("applications").hidden = tab.id !== "applications-tab";
+});
 
 async function startMeter(elevated) {
   if (actionInProgress) return;

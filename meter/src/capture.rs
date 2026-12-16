@@ -1,5 +1,6 @@
 use crate::counter::Counter;
 use crate::interfaces::{self, Interface};
+use crate::owners::Tracker;
 use crate::packet;
 use pcap::{Active, Capture, Linktype};
 use std::collections::BTreeMap;
@@ -22,12 +23,12 @@ struct Reader {
 
 impl Reader {
     fn open(name: &str, interface: Interface) -> Result<Self, String> {
-        // 64 bytes cover Ethernet, two VLAN tags and the IPv6 base header.
+        // Leave room for both ports, VLAN tags and common IP extensions.
         // The caplen is never used as an estimate of the actual traffic.
         let mut handle = Capture::from_device(name)
             .map_err(|error| error.to_string())?
             .promisc(false)
-            .snaplen(64)
+            .snaplen(96)
             .timeout(100)
             .buffer_size(2 * 1024 * 1024)
             .open()
@@ -149,7 +150,6 @@ impl Connections {
 
     fn report(&mut self, counter: &mut Counter) -> Report {
         Report {
-            samples: std::mem::take(&mut counter.samples),
             interfaces: self
                 .readers
                 .values()
@@ -162,6 +162,7 @@ impl Connections {
                 .values_mut()
                 .map(Reader::dropped_since_report)
                 .sum(),
+            ..counter.take_report()
         }
     }
 }
@@ -169,6 +170,7 @@ impl Connections {
 pub fn run(mut output: impl Write, stop: Receiver<()>) -> io::Result<()> {
     let mut connections = Connections::default();
     let mut counter = Counter::new()?;
+    let mut owners = Tracker::start();
     let mut next_refresh = Instant::now();
     let mut next_report = Instant::now();
     let mut stopping = false;
@@ -180,7 +182,13 @@ pub fn run(mut output: impl Write, stop: Receiver<()>) -> io::Result<()> {
         }
 
         let count = connections.poll(&mut counter);
+        if let Some(table) = owners.poll(counter.has_flows()) {
+            counter.resolve(table);
+        }
         if stopping || Instant::now() >= next_report {
+            if let Some(table) = owners.finish_interval() {
+                counter.resolve(&table);
+            }
             let report = connections.report(&mut counter);
             serde_json::to_writer(&mut output, &report)?;
             output.write_all(b"\n")?;
@@ -219,7 +227,12 @@ mod tests {
     fn consecutive_reports_cannot_repeat_bytes() {
         let mut connections = Connections::default();
         let mut counter = Counter::new().unwrap();
-        counter.samples.entry(100).or_default().abroad = 42;
+        let mut frame = [0_u8; 20];
+        frame[0] = 0x45;
+        frame[3] = 42;
+        frame[12..16].copy_from_slice(&[10, 0, 0, 1]);
+        frame[16..20].copy_from_slice(&[8, 8, 8, 8]);
+        counter.record(Linktype::RAW, &frame, 42, 100, &[[10, 0, 0, 1].into()]);
         assert_eq!(connections.report(&mut counter).samples[&100].abroad, 42);
         assert!(connections.report(&mut counter).samples.is_empty());
     }

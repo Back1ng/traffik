@@ -15,7 +15,7 @@ export class TrafficWindow {
   }
 
   async open(snapshot) {
-    const files = ["index.html", "style.css", "app.js", "format.js", "chart.js", "traffik.svg"];
+    const files = ["index.html", "style.css", "app.js", "format.js", "chart.js", "applications.js", "traffik.svg"];
     await this.page.route("**/*", route => {
       const url = new URL(route.request().url());
       const file = url.pathname.slice(1);

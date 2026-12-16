@@ -13,6 +13,10 @@
     <header class="toolbar">
       <img src="traffik.svg" alt="" width="36" height="36">
       <h1>Traffik</h1>
+      <div class="views" role="tablist" aria-label="Раздел">
+        <button id="overview-tab" type="button" role="tab" aria-selected="true" aria-controls="overview">Обзор</button>
+        <button id="applications-tab" type="button" role="tab" aria-selected="false" aria-controls="applications" tabindex="-1">Приложения</button>
+      </div>
       <span class="status" data-phase="starting" role="status" id="status">Подключение</span>
       <button type="button" class="icon-button" id="settings-button" aria-label="Настройки" title="Настройки">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -52,7 +56,8 @@
       </span>
     </div>
 
-    <section class="panel" role="tabpanel" aria-labelledby="today" id="statistics">
+    <div role="tabpanel" aria-labelledby="today" id="statistics">
+    <section class="panel" role="tabpanel" aria-labelledby="overview-tab" id="overview">
       <div class="summary">
         <div class="donut">
           <svg id="distribution" viewBox="0 0 180 180" aria-hidden="true">
@@ -108,6 +113,34 @@
       </section>
     </section>
 
+    <section class="panel" role="tabpanel" aria-labelledby="applications-tab" id="applications" hidden>
+      <div class="app-scroll" tabindex="0">
+        <table class="app-table" aria-label="Трафик по приложениям">
+          <thead>
+            <tr>
+              <th scope="col">Приложение</th>
+              <th scope="col" class="russia">
+                <button type="button" data-sort="russia"><span class="swatch"></span>Россия</button>
+              </th>
+              <th scope="col" class="abroad">
+                <button type="button" data-sort="abroad"><span class="swatch"></span>За рубежом</button>
+              </th>
+              <th scope="col" class="unknown" title="Страна IP-адреса неизвестна">
+                <button type="button" data-sort="unknown"><span class="swatch"></span>Без страны</button>
+              </th>
+              <th scope="col" aria-sort="descending">
+                <button type="button" data-sort="total">Всего</button>
+              </th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+        <p id="apps-empty" hidden></p>
+      </div>
+    </section>
+    </div>
+
     <footer>
       <span id="interfaces"></span>
       <span id="updated"></span>
@@ -134,7 +167,8 @@
       <p>Складываем приём и отправку всех приложений на этом компьютере. Локальные и служебные адреса исключены.</p>
       <p>При VPN учитывается внешний IP сервера. Трафик внутри туннеля повторно не добавляется.</p>
       <p>Неделя начинается в понедельник, месяц — с первого числа. Время местное. 1 ГБ = 1 000 000 000 байт.</p>
-      <p>На диске остаются только суммы по часам. IP-адреса и содержимое пакетов не сохраняются.</p>
+      <p>На вкладке «Приложения» объединяются процессы с одинаковым именем. Короткие соединения и общие порты не всегда удаётся связать с программой.</p>
+      <p>На диске хранятся общие суммы по часам и расход по дням с именами программ. IP-адреса, порты, пути к файлам и содержимое пакетов не сохраняются.</p>
       <h3>Сетевые адаптеры</h3>
       <p id="devices"></p>
       <p class="problem" id="diagnostics" hidden></p>

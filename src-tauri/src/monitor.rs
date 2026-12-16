@@ -109,7 +109,10 @@ impl State {
     }
 
     fn record(&mut self, mut report: Report) {
-        let saved = self.history.record(std::mem::take(&mut report.samples));
+        let saved = self.history.record(
+            std::mem::take(&mut report.samples),
+            std::mem::take(&mut report.applications),
+        );
         if !self.temporary_database {
             self.status.storage_error = saved.err().map(|error| {
                 format!("Не удалось записать историю. Повторим сохранение автоматически. {error}")
@@ -346,6 +349,7 @@ mod tests {
         };
         state.record(Report {
             samples: [(now.timestamp(), totals)].into(),
+            applications: [(now.timestamp(), [("browser".into(), totals)].into())].into(),
             interfaces: vec!["Wi-Fi".into()],
             dropped: 4,
             ..Report::default()
@@ -357,14 +361,8 @@ mod tests {
         assert_eq!(state.status.phase, Phase::Running);
         assert_eq!(state.status.interfaces, ["Ethernet"]);
         assert_eq!(state.status.dropped, 4);
-        assert_eq!(
-            state
-                .history
-                .summary(now.naive_local())
-                .unwrap()
-                .today
-                .total,
-            totals
-        );
+        let summary = state.history.summary(now.naive_local()).unwrap();
+        assert_eq!(summary.today.total, totals);
+        assert_eq!(summary.today.applications["browser"], totals);
     }
 }

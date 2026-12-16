@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { barLabel, dateRange, formatBytes, formatShares, scaleMaximum, sum } from "../ui/format.js";
+import { applicationRows, barLabel, dateRange, formatBytes, formatShares, scaleMaximum, sum } from "../ui/format.js";
+
+test("application sorting uses bytes and unassigned traffic reconciles every country", () => {
+  const total = { russia: 1200, abroad: 3000, unknown: 30 };
+  const applications = {
+    "А": { russia: 1000, abroad: 0, unknown: 10 },
+    "Б": { russia: 0, abroad: 2000, unknown: 0 },
+  };
+  const rows = applicationRows({ total, applications }, "total", true);
+  assert.deepEqual(rows.map(row => row.name), ["Б", null, "А"]);
+  assert.deepEqual(rows[1], { name: null, russia: 200, abroad: 1000, unknown: 20, total: 1220 });
+  assert.equal(applicationRows({ total, applications }, "russia", true)[0].name, "А");
+  assert.equal(applicationRows({ total, applications }, "unknown", false)[0].name, "Б");
+  assert.deepEqual(applicationRows({ total }, "total", true), [{ name: null, ...total, total: 4230 }]);
+  assert.equal(applicationRows({ total, applications: { browser: total } }, "total", true).length, 1);
+  assert.deepEqual(applicationRows({ total: { russia: 0, abroad: 0, unknown: 0 } }, "total", true), []);
+});
 
 test("byte labels use decimal units and never show a rounded 1000 MB", () => {
   assert.equal(formatBytes(0), "0 Б");

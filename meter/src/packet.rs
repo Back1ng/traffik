@@ -1,13 +1,26 @@
 use pcap::Linktype;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-/// Addresses and the IP-layer length of the outer packet. No transport or
-/// application layer is inspected, even when the payload is another IP packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Protocol {
+    Tcp,
+    Udp,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Flow {
+    pub protocol: Protocol,
+    pub local: SocketAddr,
+    pub remote: SocketAddr,
+}
+
+/// Only the outer IP packet and its TCP/UDP ports are relevant.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Packet {
     pub source: IpAddr,
     pub destination: IpAddr,
     pub length: u64,
+    ports: Option<(Protocol, u16, u16)>,
 }
 
 impl Packet {
@@ -21,6 +34,22 @@ impl Packet {
             // A local exchange or a forwarded frame not belonging to this host.
             _ => None,
         }
+    }
+
+    pub fn flow(&self, peer: IpAddr) -> Option<Flow> {
+        let (protocol, source, destination) = self.ports?;
+        let src = SocketAddr::new(self.source, source);
+        let dst = SocketAddr::new(self.destination, destination);
+        let (local, remote) = if peer == self.destination {
+            (src, dst)
+        } else {
+            (dst, src)
+        };
+        Some(Flow {
+            protocol,
+            local,
+            remote,
+        })
     }
 }
 
@@ -82,6 +111,36 @@ fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
     ))
 }
 
+fn ports(header: &[u8], length: u32, offset: usize, protocol: u8) -> Option<(Protocol, u16, u16)> {
+    // Padding beyond the IP length is never part of a transport header.
+    let protocol = match protocol {
+        6 if offset + 20 <= length as usize => Protocol::Tcp,
+        17 if offset + 8 <= length as usize => Protocol::Udp,
+        _ => return None,
+    };
+    Some((
+        protocol,
+        read_u16(header, offset)?,
+        read_u16(header, offset + 2)?,
+    ))
+}
+
+fn ipv6_ports(header: &[u8], length: u32) -> Option<(Protocol, u16, u16)> {
+    let mut next = header[6];
+    let mut offset = 40;
+    // Each extension consumes at least eight bytes of the bounded snapshot.
+    loop {
+        let size = match next {
+            0 | 43 | 60 => (usize::from(*header.get(offset + 1)?) + 1) * 8,
+            44 if read_u16(header, offset + 2)? & 0xfff8 == 0 => 8,
+            51 => (usize::from(*header.get(offset + 1)?) + 2) * 4,
+            _ => return ports(header, length, offset, next),
+        };
+        next = *header.get(offset)?;
+        offset += size;
+    }
+}
+
 fn ipv4(header: &[u8], wire_payload: u32) -> Option<Packet> {
     let header_size = u32::from(header[0] & 0x0f) * 4;
     let mut length = u32::from(read_u16(header, 2)?);
@@ -100,6 +159,12 @@ fn ipv4(header: &[u8], wire_payload: u32) -> Option<Packet> {
         source: Ipv4Addr::from(source).into(),
         destination: Ipv4Addr::from(destination).into(),
         length: length.into(),
+        // Later fragments have no TCP/UDP header. Still count their bytes.
+        ports: if read_u16(header, 6)? & 0x1fff == 0 {
+            ports(header, length, header_size as usize, header[9])
+        } else {
+            None
+        },
     })
 }
 
@@ -117,6 +182,7 @@ fn ipv6(header: &[u8], wire_payload: u32) -> Option<Packet> {
         source: Ipv6Addr::from(source).into(),
         destination: Ipv6Addr::from(destination).into(),
         length: length.into(),
+        ports: ipv6_ports(header, length),
     })
 }
 
@@ -166,6 +232,44 @@ mod tests {
         assert_eq!(packet.length, 1040);
         assert_eq!(packet.source, "2a02:6b8::1".parse::<IpAddr>().unwrap());
         assert_eq!(packet.destination, "2001:db8::a".parse::<IpAddr>().unwrap());
+    }
+
+    #[test]
+    fn ipv4_options_and_fragment_offsets_do_not_turn_payload_into_ports() {
+        let mut frame = [0; 28];
+        frame[0] = 0x46;
+        frame[3] = 60;
+        frame[9] = 6;
+        frame[24..].copy_from_slice(&[0x12, 0x34, 0x01, 0xbb]);
+        let ports = |bytes: &[u8]| decode(Linktype::RAW, bytes, 60).unwrap().ports;
+        assert_eq!(ports(&frame), Some((Protocol::Tcp, 0x1234, 443)));
+        assert_eq!(ports(&frame[..27]), None);
+        frame[7] = 1;
+        assert_eq!(ports(&frame), None);
+        frame[7] = 0;
+        frame[3] = 24;
+        assert_eq!(ports(&frame), None);
+    }
+
+    #[test]
+    fn ipv6_udp_after_extensions_only_uses_the_initial_fragment() {
+        let mut frame = [0; 60];
+        frame[0] = 0x60;
+        frame[5] = 48;
+        frame[6] = 0; // hop-by-hop, fragment, then UDP
+        frame[40] = 44;
+        frame[48] = 17;
+        frame[51] = 1;
+        frame[56..].copy_from_slice(&[0, 53, 0x12, 0x34]);
+        let ports = |bytes: &[u8]| decode(Linktype::RAW, bytes, 88).unwrap().ports;
+        assert_eq!(ports(&frame), Some((Protocol::Udp, 53, 0x1234)));
+        for length in 40..60 {
+            assert_eq!(ports(&frame[..length]), None);
+        }
+        frame[51] = 8;
+        assert_eq!(ports(&frame), None);
+        frame[6] = 41; // An encapsulated packet is not a transport header.
+        assert_eq!(ports(&frame), None);
     }
 
     #[test]

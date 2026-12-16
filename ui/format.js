@@ -14,6 +14,20 @@ export function sum(traffic) {
   return traffic.russia + traffic.abroad + traffic.unknown;
 }
 
+// Older history and connections without a known owner still count towards
+// each regional total. They are separate from an unknown IP country.
+export function applicationRows({ total, applications = {} }, column, descending) {
+  const remainder = { ...total };
+  const rows = Object.entries(applications).map(([name, traffic]) => {
+    for (const { id } of regions) remainder[id] -= traffic[id];
+    return { name, ...traffic, total: sum(traffic) };
+  });
+  if (sum(remainder) > 0) rows.push({ name: null, ...remainder, total: sum(remainder) });
+  const direction = descending ? -1 : 1;
+  return rows.sort((a, b) => direction * (a[column] - b[column])
+    || b.total - a.total || (a.name ?? "").localeCompare(b.name ?? "", "ru"));
+}
+
 export function formatBytes(bytes) {
   let unit = 0;
   let amount = bytes;

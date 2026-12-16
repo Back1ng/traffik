@@ -113,6 +113,22 @@ main {
 
 .toolbar { gap: 10px; }
 
+.views {
+  display: flex;
+  gap: clamp(14px, 3vw, 28px);
+  margin-left: clamp(8px, 3vw, 36px);
+}
+
+.views button {
+  padding: 8px 1px 6px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  border-radius: 3px 3px 0 0;
+}
+
+.views button:hover { color: var(--text); }
+.views [aria-selected="true"] { color: var(--accent); border-color: currentColor; }
+
 h1 {
   font-size: 23px;
   font-weight: 700;
@@ -196,6 +212,12 @@ h1 {
 }
 
 .period-date svg, #direction svg { width: 16px; height: 16px; }
+
+#statistics {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
 
 .panel {
   background: var(--panel);
@@ -293,6 +315,81 @@ h1 {
   color: var(--muted);
   font-size: 13px;
   width: 68px;
+}
+
+#applications { padding: 0; overflow: hidden; }
+
+.app-scroll {
+  flex: 1 0 180px;
+  overflow: auto;
+  overflow-anchor: none;
+  outline-offset: -3px;
+}
+
+.app-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.app-table :is(th, td) { padding: 12px 4px; }
+.app-table tr > :first-child { text-align: left; padding-left: var(--gutter); }
+.app-table tr > :last-child { padding-right: var(--gutter); font-weight: 650; }
+.app-table thead th:not(:first-child) { width: 17%; }
+.app-table thead th:last-child { width: calc(16% + var(--gutter)); }
+
+.app-table thead th, .app-table tfoot > tr > * {
+  position: sticky;
+  background: var(--panel);
+  z-index: 1;
+  font-weight: 600;
+}
+
+.app-table thead th {
+  top: 0;
+  color: var(--muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.app-table thead button { padding-block: 4px; }
+.app-table thead button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.app-table thead button:hover, .app-table [aria-sort] button { color: var(--accent); }
+.app-table .swatch { width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.app-table [aria-sort] .swatch { display: none; }
+.app-table [aria-sort] button::after { content: " ↓" / ""; font-weight: 750; }
+.app-table [aria-sort="ascending"] button::after { content: " ↑" / ""; }
+.app-table tbody th { font-weight: 550; }
+.app-table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.app-table tbody tr:hover { background: var(--base); }
+.app-table tfoot tr > * { bottom: 0; border-top: 1px solid var(--line); }
+.app-table .unassigned th { color: var(--muted); }
+
+.app-name {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.app-bar {
+  display: flex;
+  background: var(--track);
+  height: 4px;
+  margin: 6px 10% 0 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.app-bar span { background: var(--region); }
+
+#apps-empty {
+  margin: 42px var(--gutter);
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .activity {
@@ -513,6 +610,13 @@ main.has-notice { gap: 12px; }
 .has-notice .breakdown :is(th, td) { padding-block: 11px; }
 
 @media (max-width: 610px) {
+  .views { font-size: 13px; gap: 12px; margin-left: 5px; }
+  .toolbar { gap: 7px; }
+  #applications { --gutter: 13px; }
+  .app-table { font-size: 12px; }
+  .app-table :is(th, td) { padding-inline: 2px; }
+  .app-table thead th { font-size: 11px; }
+  .app-table .swatch { width: 6px; height: 6px; margin-right: 3px; }
   .summary { gap: 20px; }
   .breakdown th { font-size: 13px; }
   .breakdown .share { font-size: 12px; width: 55px; }
@@ -551,6 +655,8 @@ main.has-notice { gap: 12px; }
   .notice svg { display: none; }
   .actions { display: flex; margin-left: 0; }
   #direction, #updated { display: none; }
-  .toolbar { gap: 7px; }
+  .toolbar { flex-wrap: wrap; }
+  .views { width: 100%; order: 1; }
+  .app-table { min-width: 435px; }
   .status { padding: 6px; }
 }
