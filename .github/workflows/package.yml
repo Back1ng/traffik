@@ -1,0 +1,155 @@
+name: Package Traffik 0.2.0
+on:
+  push:
+    branches: [codex/release-0.2.0]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: c3c2bdb131340eb8ea51d9f51892c3f7f719600e
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            file: macOS-arm64.zip
+          - os: macos-15
+            arch: x86_64
+            file: macOS-x86_64.zip
+          - os: windows-2022
+            arch: x86_64
+            file: Windows-x86_64-setup.exe
+          - os: ubuntu-24.04
+            arch: x86_64
+            file: Linux-amd64.deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      FILE: Traffik-0.2.0-${{ matrix.file }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libpcap-dev pkexec
+      - if: runner.os == 'Windows'
+        run: |
+          Invoke-WebRequest https://npcap.com/dist/npcap-sdk-1.17.zip -OutFile sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne 'ab7e1a6cb8d07427e0071ec11be380bd9d2bb19ae6ab3f5ede0698c301638258') { throw 'Npcap SDK hash mismatch' }
+          Expand-Archive sdk.zip sdk
+          "LIBPCAP_LIBDIR=$((Resolve-Path sdk/Lib/x64).Path)" >> $env:GITHUB_ENV
+          "LIBPCAP_VER=1.10.0" >> $env:GITHUB_ENV
+      - name: Prepare toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV
+          npm ci
+      - name: Select macOS target for both executables
+        if: runner.os == 'macOS'
+        run: |
+          target=${ARCH/arm64/aarch64}-apple-darwin
+          rustup target add "$target"
+          sed -i '' "s/^const host = .*/const host = \"$target\";/" scripts/build.mjs
+      - name: Test packet accounting and socket owners on Unix
+        if: runner.os == 'Linux' || (runner.os == 'macOS' && matrix.arch == 'arm64')
+        shell: bash
+        run: |
+          cargo test --locked --release -p traffik-meter --target "$(rustc -vV | sed -n 's/^host: //p')"
+      - run: npm run build
+      - name: Check macOS archive
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k dist/*.zip unpacked
+          app=unpacked/Traffik.app
+          codesign --verify --deep --strict "$app"
+          for bin in traffik traffik-meter; do
+            test "$(lipo -archs "$app/Contents/MacOS/$bin")" = "$ARCH"
+          done
+          mv dist/*.zip "$FILE"
+      - name: Check Debian package
+        if: runner.os == 'Linux'
+        run: |
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = amd64
+          test "$(dpkg-deb -f dist/*.deb Version)" = 0.2.0
+          dpkg-deb -x dist/*.deb unpacked
+          for bin in traffik traffik-meter; do
+            test -x "unpacked/usr/bin/$bin"
+            file "unpacked/usr/bin/$bin" | grep x86-64
+          done
+          mv dist/*.deb "$FILE"
+      - name: Check Windows installer
+        if: runner.os == 'Windows'
+        run: |
+          $installer = (Get-Item dist/*.exe).FullName
+          7z x $installer -ounpacked -y
+          if ($LASTEXITCODE) { throw 'Installer extraction failed' }
+          foreach ($bin in 'traffik.exe','traffik-meter.exe') {
+            $bytes = [IO.File]::ReadAllBytes((Resolve-Path "unpacked/$bin").Path)
+            $pe = [BitConverter]::ToInt32($bytes, 60)
+            if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Wrong architecture for $bin" }
+          }
+          $meter = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'unpacked/traffik-meter.exe').Path))
+          if ($meter -match 'vertdll\.dll' -or $meter -notmatch 'api-ms-win-core-synch-l1-2-0\.dll') { throw 'Wrong synchronization DLL' }
+          Move-Item -LiteralPath $installer -Destination $env:FILE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ env.FILE }}
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          merge-multiple: true
+          path: packages
+      - name: Publish verified packages for the source commit
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files=(Traffik-0.2.0-{macOS-arm64.zip,macOS-x86_64.zip,Windows-x86_64-setup.exe,Linux-amd64.deb})
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat > ../notes.md <<'EOF'
+          На вкладке **«Приложения»** теперь видно, сколько трафика каждая программа передала и получила за сегодня, неделю или месяц.
+
+          - Нажми на заголовок «Россия», «За рубежом», «Без страны» или «Всего», чтобы отсортировать список. Повторное нажатие меняет порядок.
+          - Процессы с одинаковым именем файла объединяются. При работе через VPN трафик может отображаться у VPN-клиента.
+          - Старые суммы сохраняются. Если имя программы неизвестно, расход попадает в строку «Не определено». Новая версия хранит имена программ и их расход по дням локально, без путей к файлам, IP-адресов и содержимого пакетов.
+
+          Перед обновлением выбери «Завершить Traffik» в меню значка в трее или в настройках.
+
+          - **macOS 11 и новее** — выбери `arm64` для Apple Silicon или `x86_64` для Intel. Распакуй ZIP и перенеси Traffik в «Программы». Подпись локальная (ad hoc), без нотариального заверения Apple.
+          - **Windows x64** — установи [Npcap](https://npcap.com/#download) и [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), затем запусти установщик EXE. Установщик без цифровой подписи.
+          - **Linux x86-64** — установи пакет DEB командой `sudo apt install ./Traffik-0.2.0-Linux-amd64.deb` в папке загрузки.
+
+          [Инструкция и описание подсчёта](https://github.com/Back1ng/traffik/blob/v0.2.0/README.md) · IP Geolocation by [DB-IP](https://db-ip.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+          EOF
+          gh release create v0.2.0 --draft --target "$SOURCE" --title 'Traffik 0.2.0' --notes-file ../notes.md "${files[@]}" SHA256SUMS.txt
+          gh release view v0.2.0 --json assets --jq '.assets[] | [.digest[7:], .name] | join("  ")' > ../remote.sha256
+          test "$(wc -l < ../remote.sha256)" = 5
+          sha256sum -c ../remote.sha256
+          gh release edit v0.2.0 --draft=false --latest
+          gh release view v0.2.0 --json url,isDraft,assets
