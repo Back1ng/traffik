@@ -1,0 +1,19 @@
+{
+  "name": "traffik-check",
+  "version": "0.1.2",
+  "license": "MIT",
+  "author": "Back1ng",
+  "repository": "github:Back1ng/traffik",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "cargo build --workspace --locked && cargo run --locked -p traffik",
+    "build": "node scripts/build.mjs",
+    "test": "cargo test --locked --workspace && node --test tests/format.test.mjs",
+    "test:ui": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@tauri-apps/cli": "^2.10.0"
+  }
+}

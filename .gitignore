@@ -1,0 +1,25 @@
+# Build output and generated bindings
+/target/
+/node_modules/
+/src-tauri/gen/
+/src-tauri/binaries/
+/dist/
+
+# Tests
+/test-results/
+/playwright-report/
+__pycache__/
+
+# Local traffic history, diagnostics and signing credentials
+*.sqlite3
+*.sqlite3-*
+*.pcap
+*.pcapng
+*.log
+.env
+.env.*
+*.key
+*.p12
+*.p8
+.DS_Store
+Thumbs.db

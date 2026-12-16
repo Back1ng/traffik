@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Traffik</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="toolbar">
+      <img src="traffik.svg" alt="" width="36" height="36">
+      <h1>Traffik</h1>
+      <span class="status" data-phase="starting" role="status" id="status">Подключение</span>
+      <button type="button" class="icon-button" id="settings-button" aria-label="Настройки" title="Настройки">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9.4 3 .5-1h4.2l.6 2.4 2.1 1.2 2.4-.6 2.1 3.6-1.8 1.9v3l1.8 1.9-2.1 3.6-2.4-.6-2.1 1.2-.6 2.4H9.9l-.6-2.4-2.1-1.2-2.4.6-2.1-3.6 1.8-1.9v-3L2.7 8.6 4.8 5l2.4.6 2.1-1.2Z"/>
+          <circle cx="12" cy="12" r="3.6"/>
+        </svg>
+      </button>
+    </header>
+
+    <div id="error" class="notice" role="alert" hidden></div>
+    <section id="access" class="notice" aria-labelledby="notice-title" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>
+      </svg>
+      <div>
+        <strong id="notice-title"></strong>
+        <p id="notice-text"></p>
+      </div>
+      <div class="actions">
+        <button type="button" id="action" class="primary" hidden></button>
+        <button type="button" id="retry" class="text-button" hidden>Проверить снова</button>
+      </div>
+    </section>
+
+    <div class="period-row">
+      <div class="periods" role="tablist" aria-label="Период">
+        <button id="today" role="tab" aria-selected="true" aria-controls="statistics" type="button">Сегодня</button>
+        <button id="week" role="tab" aria-selected="false" aria-controls="statistics" tabindex="-1" type="button">Неделя</button>
+        <button id="month" role="tab" aria-selected="false" aria-controls="statistics" tabindex="-1" type="button">Месяц</button>
+      </div>
+      <span class="period-date">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="3"/>
+          <path d="M7.5 3v4m9-4v4M3 10h18"/>
+        </svg>
+        <span id="period-date"></span>
+      </span>
+    </div>
+
+    <section class="panel" role="tabpanel" aria-labelledby="today" id="statistics">
+      <div class="summary">
+        <div class="donut">
+          <svg id="distribution" viewBox="0 0 180 180" aria-hidden="true">
+            <circle class="rail" cx="90" cy="90" r="78"/>
+            <g transform="rotate(-90 90 90)" id="segments"></g>
+          </svg>
+          <div class="total">
+            <span>Всего</span>
+            <strong id="total">—</strong>
+          </div>
+        </div>
+        <table aria-label="Трафик по стране IP-адреса" class="breakdown">
+          <thead class="sr-only">
+            <tr><th>Регион</th><th>Трафик</th><th>Доля</th></tr>
+          </thead>
+          <tbody>
+            <tr class="russia" id="row-russia">
+              <th scope="row"><span class="swatch"></span>Россия</th>
+              <td class="amount">—</td>
+              <td class="share">—</td>
+            </tr>
+            <tr class="abroad" id="row-abroad">
+              <th scope="row"><span class="swatch"></span>За рубежом</th>
+              <td class="amount">—</td>
+              <td class="share">—</td>
+            </tr>
+            <tr class="unknown" id="row-unknown">
+              <th scope="row"><span class="swatch"></span>Не определено</th>
+              <td class="amount">—</td>
+              <td class="share">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <section class="activity" aria-labelledby="activity-heading">
+        <div class="activity-title">
+          <h2 id="activity-heading">Трафик по часам</h2>
+          <span id="direction">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.5 4v16m-4-4 4 4 4-4m5 4V4m-4 4 4-4 4 4"/>
+            </svg>
+            Приём и отправка
+          </span>
+        </div>
+        <div id="chart" class="chart">
+          <div id="scale" aria-hidden="true"></div>
+          <div id="columns" role="group" aria-label="Значения на графике"></div>
+          <div id="labels" aria-hidden="true"></div>
+          <p id="empty" hidden>За этот период трафик не зарегистрирован</p>
+          <aside id="tooltip" role="tooltip" hidden></aside>
+        </div>
+      </section>
+    </section>
+
+    <footer>
+      <span id="interfaces"></span>
+      <span id="updated"></span>
+    </footer>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="dialog-heading">
+      <h2 id="settings-title">Настройки</h2>
+      <button type="button" class="icon-button" aria-label="Закрыть настройки" id="close-settings" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="preferences">
+      <label class="toggle-row">
+        <span>Запускать при входе в систему</span>
+        <input type="checkbox" id="autostart" role="switch" disabled>
+      </label>
+      <p id="background-help">При закрытии окна подсчёт продолжится в фоне.</p>
+      <p id="settings-error" class="problem" role="alert" hidden></p>
+    </div>
+    <section class="details">
+      <h3>Как считается трафик</h3>
+      <p>Складываем приём и отправку всех приложений на этом компьютере. Локальные и служебные адреса исключены.</p>
+      <p>При VPN учитывается внешний IP сервера. Трафик внутри туннеля повторно не добавляется.</p>
+      <p>Неделя начинается в понедельник, месяц — с первого числа. Время местное. 1 ГБ = 1 000 000 000 байт.</p>
+      <p>На диске остаются только суммы по часам. IP-адреса и содержимое пакетов не сохраняются.</p>
+      <h3>Сетевые адаптеры</h3>
+      <p id="devices"></p>
+      <p class="problem" id="diagnostics" hidden></p>
+      <h3>База стран <span id="edition"></span></h3>
+      <p>Страна определяется локально. Данные могут быть неточными.</p>
+      <p>
+        <a href="https://db-ip.com/db/download/ip-to-country-lite" data-reference="geo">IP Geolocation by DB-IP</a>
+        · <a href="https://creativecommons.org/licenses/by/4.0/" data-reference="license">CC BY 4.0</a>
+      </p>
+    </section>
+    <div class="dialog-actions">
+      <button class="text-button" id="quit" type="button">Завершить Traffik</button>
+      <button class="primary" id="done" type="button">Готово</button>
+    </div>
+  </dialog>
+</body>
+</html>

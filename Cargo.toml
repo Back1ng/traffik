@@ -1,0 +1,21 @@
+[workspace]
+members = ["meter", "src-tauri"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "0.1.2"
+rust-version = "1.94"
+license = "MIT"
+authors = ["Back1ng"]
+repository = "https://github.com/Back1ng/traffik"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+
+[profile.dev]
+debug = 1
