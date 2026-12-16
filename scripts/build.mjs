@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeNotices } from "./notices.mjs";
 
@@ -25,7 +25,13 @@ mkdirSync("dist", { recursive: true });
 mkdirSync("src-tauri/binaries", { recursive: true });
 for (const target of targets) {
   run("cargo", ["build", "--locked", "--release", "-p", helper, "--target", target]);
-  copyFileSync(join("target", target, "release", helper + extension), sidecar(target));
+  const executable = join("target", target, "release", helper + extension);
+  // Check the actual release binary. The test harness can link different
+  // Windows libraries, and CI normally has no Npcap driver to run the meter.
+  if (platform === "win32" && /vertdll\.dll\0/i.test(readFileSync(executable, "latin1"))) {
+    throw new Error("traffik-meter links to the enclave runtime vertdll.dll. Check meter/build.rs.");
+  }
+  copyFileSync(executable, sidecar(target));
 }
 if (universal) {
   run("lipo", ["-create", ...targets.map(sidecar), "-output", sidecar(bundleTarget)]);
